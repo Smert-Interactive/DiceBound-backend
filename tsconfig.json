@@ -18,10 +18,9 @@
     "skipLibCheck": true,
     "strict": true,
     "strictPropertyInitialization": false,
-    "types": ["vitest/globals", "node"],
-    "paths": {
-      "@prisma": ["./src/generated/prisma/client.ts"],
-      "@prismaModule": ["./src/database/prisma.module.ts"]
-    }
+    "types": [
+      "vitest/globals",
+      "node"
+    ]
   }
 }

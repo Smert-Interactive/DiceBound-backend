@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { PrismaModule } from '@prismaModule';
+import { PrismaModule } from '../../database/prisma.module.js';
 import { GameSystemsController } from './game-systems.controller.js';
 import { SchemasController } from './schemas.controller.js';
 import { GameSystemsService } from './game-systems.service.js';

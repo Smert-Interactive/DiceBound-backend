@@ -3,7 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { SessionGuard } from '../../common/guards/session.guard.js';
-import { PrismaModule } from '@prismaModule';
+import { PrismaModule } from '../../database/prisma.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { SessionService } from './session.service.js';

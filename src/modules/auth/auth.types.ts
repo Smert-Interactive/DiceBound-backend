@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import type { Prisma } from '@prisma';
+import type { Prisma } from '../../generated/prisma/client.js';
 
 export const publicUserSelect = {
   id: true,

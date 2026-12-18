@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
-import type { Prisma } from '@prisma';
+import type { Prisma } from '../../generated/prisma/client.js';
 import {
   characterSelect,
   toCharacterResponse,

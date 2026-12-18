@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { Prisma } from '@prisma';
+import type { Prisma } from '../../../generated/prisma/client.js';
 
 export const characterSelect = {
   id: true,

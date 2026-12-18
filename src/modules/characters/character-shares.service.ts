@@ -5,7 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
-import { Prisma } from '@prisma';
+import { Prisma } from '../../generated/prisma/client.js';
 import type { CreateShareDto } from './dto/create-share.dto.js';
 import {
   characterShareSelect,
