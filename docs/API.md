@@ -353,9 +353,10 @@ Origin. UUID проверяется до обращения к персонаж�
 
 Character содержит `id`, `owner_id`, `game_system_id`, `sheet_schema_id`,
 `name`, `data`, `created_at`, `updated_at`, `current_version_number`.
-CharacterDetails дополнительно возвращает `access: "OWNER"`, `can_edit: true`,
-`can_view_history: true`, `owner_username`. Полная схема получается отдельно
-через `/api/v1/schemas/:id`.
+CharacterDetails дополнительно возвращает `access: "OWNER" | "VIEW"`,
+`can_edit`, `can_view_history`, `owner_username`. У владельца оба флага true;
+у VIEW can_edit=false, а can_view_history определяется выдачей. Полная схема
+получается отдельно через `/api/v1/schemas/:id`.
 
 CharacterList имеет форму `{"owned": [], "shared_view": []}`.
 В `owned` входят все собственные персонажи и независимые EDIT-копии, включая
@@ -363,8 +364,9 @@ CharacterList имеет форму `{"owned": [], "shared_view": []}`.
 затем id. CharacterSummary содержит `id`, `name`, `game_system_id`,
 `game_system_name`, `updated_at`, `access`, `owner_username`,
 `copy_source_owner_name` (имя источника копии либо null).
-`shared_view` пока пуст; чтение чужих оригиналов через VIEW подключается на
-этапе Sharing. EDIT-запись сама по себе не даёт доступа к оригиналу.
+`shared_view` содержит персонажей с активной VIEW-выдачей текущему пользователю
+и `access: "VIEW"`, с той же сортировкой. EDIT-запись сама по себе не даёт
+доступа к оригиналу. PUT и DELETE персонажа доступны исключительно владельцу.
 
 ### Полная замена данных и snapshot
 
@@ -424,7 +426,7 @@ PUT, включая повтор с идентичными значениями,
 DELETE применяет условие владельца непосредственно к удалению. PostgreSQL
 каскадно удаляет историю и shares. Независимые EDIT-копии сохраняют свои данные,
 историю и имя исходного владельца, а source_character_id становится null.
-История и restore описаны ниже. Управление Sharing реализуется отдельно.
+История, restore и управление Sharing описаны ниже.
 
 Интеграционные проверки: `npm run test:characters:db`. Используется DATABASE_URL
 из окружения или `.env`; отдельная база и дополнительные переменные не нужны.
@@ -459,8 +461,8 @@ snapshot с ответом и Character.data, ownership, каскады и со�
 
 Получатель EDIT становится владельцем независимой копии и управляет её
 собственной историей. Одна EDIT-запись не даёт доступа к истории оригинала.
-История использует существующие CharacterShare; создание и отзыв grants
-подключаются на этапе Sharing. Недоступные персонажи, закрытая история и
+История использует CharacterShare, создаваемые через Sharing API.
+Недоступные персонажи, закрытая история и
 отсутствующие версии возвращают `404 NOT_FOUND`, не раскрывая их существование.
 
 ### Список версий
@@ -560,3 +562,103 @@ Restore выполняется в одной READ COMMITTED транзакции
 Конкурентные save/restore проверяются в обоих порядках: отдельная транзакция
 удерживает строку, а pg_blocking_pids подтверждает постановку HTTP-запросов
 в очередь блокировки. CI запускает suite отдельным шагом.
+
+## Sharing VIEW / EDIT
+
+Все маршруты требуют сессию и владение исходным персонажем. Чужой или
+отсутствующий персонаж возвращает `404 NOT_FOUND`, включая запросы от
+получателей VIEW/EDIT. POST и DELETE требуют разрешённый Origin. Параметры
+`id` и `shareId` должны быть UUID. GET и POST возвращают
+`Cache-Control: private, no-store`.
+
+| Метод | Маршрут | Ответ |
+|---|---|---|
+| GET | `/api/v1/characters/:id/shares` | 200 CharacterShare[] |
+| POST | `/api/v1/characters/:id/shares` | 201 ShareResult |
+| DELETE | `/api/v1/characters/:id/shares/:shareId` | 204 без тела; только VIEW |
+
+### Выдача и ответы
+
+```json
+{
+  "recipient_email": "friend@example.com",
+  "permission": "VIEW",
+  "history_visible": false
+}
+```
+
+Email нормализуется так же, как при входе: обрезаются пробелы и применяется
+нижний регистр. Для VIEW `history_visible` — boolean, по умолчанию false.
+Для EDIT отправляются только `recipient_email` и `permission: "EDIT"`;
+поле `history_visible` запрещено даже со значением false. Неизвестные поля
+в обоих вариантах дают `400 BAD_REQUEST`.
+
+```json
+{
+  "share": {
+    "id": "55555555-5555-4555-8555-555555555555",
+    "character_id": "44444444-4444-4444-8444-444444444444",
+    "user_id": "66666666-6666-4666-8666-666666666666",
+    "recipient_email": "friend@example.com",
+    "permission": "VIEW",
+    "history_visible": false,
+    "created_at": "2026-10-30T10:00:00.000Z"
+  },
+  "copy_character_id": null
+}
+```
+
+GET возвращает массив таких `share`, включая VIEW и завершённые EDIT-передачи,
+по created_at по возрастанию, затем id. В ответе EDIT `history_visible` равно
+null, а `copy_character_id` в результате POST содержит UUID новой копии.
+В БД у EDIT `history_visible=false`.
+
+VIEW даёт чтение актуального оригинала в `shared_view`. Оба GET истории
+доступны только при `history_visible=true`. Сохранение, удаление, restore
+и управление выдачами остаются доступны исключительно владельцу.
+DELETE VIEW немедленно закрывает доступ к оригиналу и истории. Для изменения
+видимости истории нужно отозвать VIEW и выдать заново; PATCH/PUT выдачи нет.
+
+EDIT создаёт самостоятельный Character с именем `"{имя} (копия)"`, текущими
+данными оригинала, той же системой/схемой и единственным snapshot v1.
+Старые версии не копируются. Происхождение сохраняется в source_character_id,
+source_owner_id, source_owner_username и copied_at. У получателя копия
+находится в `owned` с `access="OWNER"`; её можно редактировать, восстанавливать,
+удалять и предоставлять другим независимо от оригинала.
+
+Выдача, создание копии и v1 выполняются одной READ COMMITTED транзакцией.
+Owner-scoped `SELECT ... FOR UPDATE` синхронизирует чтение оригинала с
+save/restore и параллельными выдачами. Ошибка на любом шаге откатывает всю
+операцию. Повторная выдача той же паре character_id/user_id, включая замену
+VIEW на EDIT, возвращает 409; уникальный индекс остаётся защитой от дубликатов.
+
+EDIT нельзя отозвать. Запись передачи сохраняется и после удаления копии
+получателем. Удаление оригинала каскадно удаляет его историю и VIEW/EDIT-записи,
+но копия сохраняет данные, историю и имя источника; source_character_id
+становится null. Архивирование исходной импортированной системы сохраняет
+существующих персонажей, их схемы и возможность создавать EDIT-копии.
+
+| Ситуация | HTTP | code |
+|---|---|---|
+| Нет сессии | 401 | UNAUTHORIZED |
+| Неверный UUID или тело | 400 | BAD_REQUEST |
+| Нет допустимого Origin для POST/DELETE | 403 | FORBIDDEN |
+| Персонаж/выдача отсутствуют или недоступны | 404 | NOT_FOUND |
+| Получатель недоступен или совпадает с владельцем | 422 | SHARE_UNAVAILABLE |
+| Выдача уже существует | 409 | CONFLICT |
+| Отзыв EDIT | 409 | SHARE_IRREVOCABLE |
+
+`SHARE_UNAVAILABLE` использует единое сообщение
+`Cannot grant access to this recipient`, без уточнения регистрации email.
+`SHARE_IRREVOCABLE` возвращает `EDIT shares cannot be revoked`.
+Непредвиденные ошибки дают `500 INTERNAL_ERROR` без деталей БД.
+
+### Проверки Sharing
+
+`npm run test:e2e` включает HTTP-контракт Sharing: DTO, статусы, авторизацию,
+Origin, ошибки и Swagger. `npm run test:sharing:db` проверяет реальные HTTP-запросы
+и PostgreSQL в случайной изолированной схеме через createPostgresApp.
+Проверяются права VIEW, закрытая история по прямому URL, отзыв, независимость
+EDIT, каскады, скрытая система, параллельные выдачи и rollback при сбое вставки
+v1. Для гонок с save/restore pg_blocking_pids подтверждает очередь блокировок
+до чтения снимка для EDIT. CI запускает PostgreSQL suite отдельным шагом.

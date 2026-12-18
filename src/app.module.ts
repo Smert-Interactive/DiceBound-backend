@@ -11,7 +11,7 @@ import { AppService } from './app.service.js';
 import { envSchema } from './config/env.schema.js';
 
 import { HealthModule } from './modules/health/health.module.js';
-import { PrismaModule } from './database/prisma.module.js';
+import { PrismaModule } from '@prismaModule';
 
 @Module({
   imports: [

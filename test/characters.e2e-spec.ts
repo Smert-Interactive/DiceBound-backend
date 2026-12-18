@@ -45,6 +45,7 @@ const row = {
   owner: { username: 'player' },
   gameSystem: { name: 'Custom RPG' },
   sourceOwnerUsername: null,
+  shares: [],
 };
 
 describe('Characters HTTP contract', () => {
@@ -254,17 +255,31 @@ describe('Characters HTTP contract', () => {
       expect(response.body).not.toHaveProperty(internal);
     expect(prisma.character.findFirst.mock.calls[0][0].where).toEqual({
       id,
-      ownerId: userId,
+      OR: [
+        { ownerId: userId },
+        { shares: { some: { userId, permission: 'VIEW' } } },
+      ],
     });
     expect(response.headers['cache-control']).toBe('private, no-store');
   });
-  it('lists owned characters and copy provenance; shared_view is reserved', async () => {
-    prisma.character.findMany.mockResolvedValue([
-      row,
-      { ...row, id: randomUUID(), sourceOwnerUsername: 'source-player' },
-    ]);
+  it('lists owned characters and copy provenance alongside VIEW grants', async () => {
+    const sharedId = randomUUID();
+    prisma.character.findMany
+      .mockResolvedValueOnce([
+        row,
+        { ...row, id: randomUUID(), sourceOwnerUsername: 'source-player' },
+      ])
+      .mockResolvedValueOnce([
+        { ...row, id: sharedId, owner: { username: 'friend' } },
+      ]);
     const response = await call('get', '/api/v1/characters').expect(200);
-    expect(response.body.shared_view).toEqual([]);
+    expect(response.body.shared_view).toEqual([
+      expect.objectContaining({
+        id: sharedId,
+        access: 'VIEW',
+        owner_username: 'friend',
+      }),
+    ]);
     expect(response.body.owned[0]).toEqual({
       id,
       name: 'Arin',
@@ -279,7 +294,33 @@ describe('Characters HTTP contract', () => {
     expect(prisma.character.findMany.mock.calls[0][0].where).toEqual({
       ownerId: userId,
     });
+    expect(prisma.character.findMany.mock.calls[1][0].where).toEqual({
+      shares: { some: { userId, permission: 'VIEW' } },
+    });
   });
+  it.each([false, true])(
+    'returns VIEW permissions with history visibility %s',
+    async (historyVisible) => {
+      prisma.character.findFirst.mockResolvedValue({
+        ...row,
+        ownerId: randomUUID(),
+        shares: [{ historyVisible }],
+      });
+      const response = await call('get').expect(200);
+      expect(response.body).toMatchObject({
+        access: 'VIEW',
+        can_edit: false,
+        can_view_history: historyVisible,
+        owner_username: 'player',
+      });
+      expect(prisma.character.findFirst.mock.calls[0][0].select.shares).toEqual(
+        {
+          where: { userId, permission: 'VIEW' },
+          select: { historyVisible: true },
+        },
+      );
+    },
+  );
   it('returns an empty CharacterList', async () => {
     prisma.character.findMany.mockResolvedValue([]);
     await call('get', '/api/v1/characters')

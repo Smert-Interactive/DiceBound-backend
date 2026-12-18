@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { ValidationException } from '../../common/exceptions/validation.exception.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import type { Prisma } from '@prisma';
 import {
   gameSystemSummarySelect,
   toGameSystemResponse,

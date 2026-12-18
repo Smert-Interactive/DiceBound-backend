@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { argon2id, hash, verify } from 'argon2';
 import { PrismaService } from '../../database/prisma.service.js';
-import { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '@prisma';
 import { publicUserSelect } from './auth.types.js';
 import type { PublicUser } from './auth.types.js';
 import type { RegisterDto } from './dto/register.dto.js';

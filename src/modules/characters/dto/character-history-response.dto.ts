@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { Prisma } from '../../../generated/prisma/client.js';
+import type { Prisma } from '@prisma';
 import { CharacterResponseDto } from './character-response.dto.js';
 
 export class CharacterVersionSummaryDto {

@@ -54,7 +54,7 @@ export class CharactersController {
   @Get()
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'List owned characters and independent EDIT copies',
+    summary: 'List owned characters, independent EDIT copies and VIEW grants',
   })
   @ApiOkResponse({ type: CharacterListDto })
   list(@Req() request: AuthenticatedRequest) {
@@ -83,7 +83,7 @@ export class CharactersController {
 
   @Get(':id')
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Get an owned character and owner permissions' })
+  @ApiOperation({ summary: 'Get an owned or VIEW character and current permissions' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: CharacterDetailsDto })
   @ApiBadRequestResponse({ description: 'Invalid UUID' })
