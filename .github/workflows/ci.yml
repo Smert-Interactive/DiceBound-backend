@@ -117,6 +117,10 @@ jobs:
         if: steps.project.outputs.ready == 'true'
         run: npm run test:history:db
 
+      - name: Test sharing with PostgreSQL
+        if: steps.project.outputs.ready == 'true'
+        run: npm run test:sharing:db
+
   publish:
     name: publish-backend-image
     needs: quality

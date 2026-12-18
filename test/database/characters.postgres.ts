@@ -438,7 +438,7 @@ describe('Characters with PostgreSQL', () => {
     }
     expect(persisted.character?.data).toEqual(persisted.versions[8].data);
   });
-  it('hides foreign originals even with VIEW or EDIT receipts and denies save/delete', async () => {
+  it('allows VIEW reads, hides EDIT-only originals and denies foreign save/delete', async () => {
     const created = await create().expect(201);
     await db.prisma.characterShare.createMany({
       data: [
@@ -456,12 +456,25 @@ describe('Characters with PostgreSQL', () => {
     });
     const before = await state(created.body.id);
     for (const user of [1, 2]) {
-      await get(`/api/v1/characters/${created.body.id}`, user).expect(404);
+      const response = await get(
+        `/api/v1/characters/${created.body.id}`,
+        user,
+      ).expect(user === 1 ? 200 : 404);
+      if (user === 1)
+        expect(response.body).toMatchObject({
+          access: 'VIEW',
+          can_edit: false,
+          can_view_history: false,
+        });
       await save(created.body.id, validCharacterData, user).expect(404);
       await remove(created.body.id, user).expect(404);
-      await get('/api/v1/characters', user)
-        .expect(200)
-        .expect({ owned: [], shared_view: [] });
+      const listed = await get('/api/v1/characters', user).expect(200);
+      expect(listed.body.owned).toEqual([]);
+      expect(listed.body.shared_view).toEqual(
+        user === 1
+          ? [expect.objectContaining({ id: created.body.id, access: 'VIEW' })]
+          : [],
+      );
     }
     expect(await state(created.body.id)).toEqual(before);
   });

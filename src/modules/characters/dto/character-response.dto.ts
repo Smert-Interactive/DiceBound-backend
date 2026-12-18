@@ -110,7 +110,7 @@ export class CharacterListDto {
 
   @ApiProperty({
     type: [CharacterSummaryDto],
-    description: 'Reserved for Sharing integration; currently empty',
+    description: 'Original characters available through VIEW grants',
   })
   shared_view: CharacterSummaryDto[];
 }
@@ -161,17 +161,21 @@ export function toCharacterResponse(
 
 export function toCharacterDetails(
   character: CharacterRow,
+  userId: string,
+  viewShare?: { historyVisible: boolean },
 ): CharacterDetailsDto {
+  const owned = character.ownerId === userId;
   return Object.assign(toCharacterResponse(character), {
-    access: 'OWNER' as const,
-    can_edit: true,
-    can_view_history: true,
+    access: owned ? ('OWNER' as const) : ('VIEW' as const),
+    can_edit: owned,
+    can_view_history: owned || viewShare?.historyVisible === true,
     owner_username: character.owner.username,
   });
 }
 
 export function toCharacterSummary(
   character: CharacterSummaryRow,
+  access: 'OWNER' | 'VIEW' = 'OWNER',
 ): CharacterSummaryDto {
   return {
     id: character.id,
@@ -179,7 +183,7 @@ export function toCharacterSummary(
     game_system_id: character.gameSystemId,
     game_system_name: character.gameSystem.name,
     updated_at: character.updatedAt.toISOString(),
-    access: 'OWNER',
+    access,
     owner_username: character.owner.username,
     copy_source_owner_name: character.sourceOwnerUsername,
   };

@@ -53,21 +53,45 @@ export class CharactersService {
   }
 
   async list(userId: string) {
-    const owned = await this.prisma.character.findMany({
-      where: { ownerId: userId },
-      select: characterSummarySelect,
-      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-    });
-    return { owned: owned.map(toCharacterSummary), shared_view: [] };
+    const [owned, shared] = await Promise.all([
+      this.prisma.character.findMany({
+        where: { ownerId: userId },
+        select: characterSummarySelect,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      }),
+      this.prisma.character.findMany({
+        where: { shares: { some: { userId, permission: 'VIEW' } } },
+        select: characterSummarySelect,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      }),
+    ]);
+    return {
+      owned: owned.map((character) => toCharacterSummary(character)),
+      shared_view: shared.map((character) =>
+        toCharacterSummary(character, 'VIEW'),
+      ),
+    };
   }
 
   async get(userId: string, id: string) {
     const character = await this.prisma.character.findFirst({
-      where: { id, ownerId: userId },
-      select: characterSelect,
+      where: {
+        id,
+        OR: [
+          { ownerId: userId },
+          { shares: { some: { userId, permission: 'VIEW' } } },
+        ],
+      },
+      select: {
+        ...characterSelect,
+        shares: {
+          where: { userId, permission: 'VIEW' },
+          select: { historyVisible: true },
+        },
+      },
     });
     if (!character) throw new NotFoundException('Character not found');
-    return toCharacterDetails(character);
+    return toCharacterDetails(character, userId, character.shares[0]);
   }
 
   async save(userId: string, id: string, input: SaveCharacterDto) {
@@ -106,7 +130,7 @@ export class CharactersService {
           where: { id },
           select: characterSelect,
         });
-        return toCharacterDetails(saved);
+        return toCharacterDetails(saved, userId);
       },
       { isolationLevel: 'ReadCommitted' },
     );
